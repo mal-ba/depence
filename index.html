@@ -84,7 +84,7 @@
 
 // ---------- 기본 설정 ----------
 const TILE = 40, COLS = 24, ROWS = 16, W = COLS * TILE, H = ROWS * TILE;
-const MAX_WAVE = 20, START_GOLD = 160, START_LIVES = 20;
+const MAX_WAVE = 20, START_GOLD = 140, START_LIVES = 15;
 
 // 경로 꺾이는 지점 (격자 좌표)
 const CORNERS = [[0, 2], [6, 2], [6, 12], [12, 12], [12, 4], [18, 4], [18, 13], [23, 13]];
@@ -176,25 +176,25 @@ const WAVES = [
   /* 2 */ [['normal', 16, 0.75]],
   /* 3 */ [['normal', 10, 0.8], ['fast', 8, 0.5, 2]],
   /* 4 */ [['normal', 12, 0.7], ['tank', 4, 1.8, 1]],
-  /* 5 */ [['normal', 14, 0.6], ['fast', 10, 0.4, 1], ['boss', 1, 1, 2, 1300]],
+  /* 5 */ [['normal', 14, 0.6], ['fast', 10, 0.4, 1], ['boss', 1, 1, 2, 1700]],
   /* 6 */ [['swarm', 28, 0.22], ['normal', 12, 0.6, 1]],
   /* 7 */ [['fast', 22, 0.33], ['tank', 7, 1.3, 1]],
   /* 8 */ [['splitter', 10, 1.0], ['normal', 16, 0.5, 1]],
   /* 9 */ [['tank', 10, 1.0], ['swarm', 34, 0.18, 1]],
-  /* 10 */ [['fast', 22, 0.3], ['tank', 8, 1.1, 1], ['boss', 1, 1, 2, 4200]],
+  /* 10 */ [['fast', 22, 0.3], ['tank', 8, 1.1, 1], ['boss', 1, 1, 2, 5500]],
   /* 11 */ [['regen', 12, 0.8], ['normal', 22, 0.4, 1]],
   /* 12 */ [['splitter', 16, 0.7], ['fast', 26, 0.28, 1]],
   /* 13 */ [['tank', 16, 0.8], ['regen', 12, 0.7, 1]],
   /* 14 */ [['swarm', 60, 0.12], ['splitter', 14, 0.6, 1]],
-  /* 15 */ [['tank', 12, 0.8], ['regen', 12, 0.6, 1], ['boss', 2, 5, 2, 8000]],
+  /* 15 */ [['tank', 12, 0.8], ['regen', 12, 0.6, 1], ['boss', 2, 5, 2, 8500]],
   /* 16 */ [['fast', 40, 0.2], ['splitter', 20, 0.5, 1]],
   /* 17 */ [['tank', 24, 0.6], ['regen', 20, 0.5, 1]],
   /* 18 */ [['normal', 30, 0.3], ['fast', 30, 0.25, 1], ['splitter', 16, 0.6, 1], ['tank', 16, 0.7, 1]],
   /* 19 */ [['swarm', 80, 0.1], ['tank', 24, 0.55, 1], ['splitter', 22, 0.5, 1]],
-  /* 20 */ [['fast', 40, 0.2], ['tank', 28, 0.5, 1], ['regen', 24, 0.5, 1], ['boss', 2, 4, 1, 12000], ['boss', 1, 1, 3, 24000]],
+  /* 20 */ [['fast', 40, 0.2], ['tank', 28, 0.5, 1], ['regen', 24, 0.5, 1], ['boss', 2, 4, 1, 15000], ['boss', 1, 1, 3, 30000]],
 ];
-const hpMult = w => (1 + 0.13 * (w - 1)) * Math.pow(1.065, w - 1);
-const speedMult = w => 1 + 0.012 * (w - 1);
+const hpMult = w => (1 + 0.15 * (w - 1)) * Math.pow(1.06, w - 1);
+const speedMult = w => 1 + 0.02 * (w - 1);
 const armorBonus = w => Math.floor((w - 1) / 5);
 const waveBonus = w => 20 + w * 4;
 
@@ -247,7 +247,7 @@ function upgradeTower(t) {
   refreshUI(true);
   return true;
 }
-const sellValue = t => Math.floor(t.spent * 0.7);
+const sellValue = t => Math.floor(t.spent * 0.6);
 function sellTower(t) {
   S.gold += sellValue(t);
   S.towers = S.towers.filter(o => o !== t);
