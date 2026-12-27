@@ -40,7 +40,11 @@
   #overlay.show { display: flex; }
   #overlay h1 { margin: 0; font-size: 44px; }
   #overlay p { margin: 0; color: #c3cad5; }
-  #overlay button { font-size: 16px; padding: 10px 22px; background: #2e5c3a; border-color: #3f7a4e; }
+  #overlay .diffs { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  #overlay button { font-size: 16px; padding: 10px 18px; background: #2e5c3a; border-color: #3f7a4e; min-width: 150px; }
+  #overlay button small { font-size: 12px; color: #c3cad5; }
+  #overlay button[data-d=hard] { background: #6b4a1f; border-color: #8a6230; }
+  #overlay button[data-d=hell] { background: #6e2323; border-color: #8f3030; }
   @media (max-width: 760px) {
     #app { flex-direction: column; align-items: center; }
     #wrap { width: calc(100vw - 24px); }
@@ -57,7 +61,7 @@
   <aside>
     <div class="card stats">
       <div>웨이브<b id="sWave">0/20</b></div>
-      <div>생명<b id="sLives">20</b></div>
+      <div>기지 체력<b id="sLives">20</b></div>
       <div>골드<b id="sGold">0</b></div>
     </div>
     <div class="card">
@@ -84,7 +88,14 @@
 
 // ---------- 기본 설정 ----------
 const TILE = 40, COLS = 24, ROWS = 16, W = COLS * TILE, H = ROWS * TILE;
-const MAX_WAVE = 20, START_GOLD = 140, START_LIVES = 15;
+const MAX_WAVE = 20;
+// 난이도: hp=적 체력 배율, gold=골드 수입 배율, start=시작 골드, base=기지 체력
+const DIFFS = {
+  normal: { name: '보통',   hp: 1,    gold: 1,    start: 140, base: 20, desc: '기본 난이도' },
+  hard:   { name: '어려움', hp: 1.35, gold: 0.9,  start: 130, base: 15, desc: '적 체력 최대 ×1.35 · 수입 −10% · 기지 15' },
+  hell:   { name: '지옥',   hp: 1.8,  gold: 0.8,  start: 120, base: 10, desc: '적 체력 최대 ×1.8 · 수입 −20% · 기지 10' },
+};
+let D = DIFFS.normal;
 
 // 경로 꺾이는 지점 (격자 좌표)
 const CORNERS = [[0, 2], [6, 2], [6, 12], [12, 12], [12, 4], [18, 4], [18, 13], [23, 13]];
@@ -99,7 +110,7 @@ for (let i = 0; i < CORNERS.length - 1; i++) {
   }
 }
 const cc = v => v * TILE + TILE / 2;
-const WAYPOINTS = [{ x: -30, y: cc(CORNERS[0][1]) }, ...CORNERS.map(([x, y]) => ({ x: cc(x), y: cc(y) })), { x: W + 30, y: cc(CORNERS[CORNERS.length - 1][1]) }];
+const WAYPOINTS = [{ x: -30, y: cc(CORNERS[0][1]) }, ...CORNERS.map(([x, y]) => ({ x: cc(x), y: cc(y) }))];
 const SEGS = [];
 let PATH_LEN = 0;
 for (let i = 0; i < WAYPOINTS.length - 1; i++) {
@@ -155,19 +166,22 @@ const TOWERS = {
     ],
   },
 };
+const BASE = { x: cc(CORNERS[CORNERS.length - 1][0]), y: cc(CORNERS[CORNERS.length - 1][1]) };
+const BASE_D = PATH_LEN - 18; // 기지 외벽에 닿는 지점
+const SIEGE_D = PATH_LEN - 42; // 보스가 멈춰 서서 공격하는 지점
 const TOWER_KEYS = Object.keys(TOWERS);
 const TARGET_MODES = ['first', 'strong', 'close'];
 const TARGET_LABEL = { first: '선두', strong: '최대 체력', close: '가장 가까움' };
 
 // ---------- 적 ----------
 const ENEMIES = {
-  normal:   { name: '보병',   hp: 40,  speed: 55,  armor: 0, reward: 4,  r: 10, color: '#e57373' },
-  fast:     { name: '돌격병', hp: 24,  speed: 100, armor: 0, reward: 3,  r: 8,  color: '#ffd54f' },
-  tank:     { name: '중장갑', hp: 160, speed: 34,  armor: 4, reward: 10, r: 14, color: '#90a4ae' },
-  swarm:    { name: '떼거리', hp: 12,  speed: 78,  armor: 0, reward: 1,  r: 6,  color: '#ba68c8' },
-  splitter: { name: '분열체', hp: 80,  speed: 50,  armor: 0, reward: 5,  r: 12, color: '#81c784', split: 3 },
-  regen:    { name: '재생체', hp: 90,  speed: 48,  armor: 1, reward: 6,  r: 11, color: '#4db6ac', regen: 0.05 },
-  boss:     { name: '보스',   hp: 1,   speed: 26,  armor: 8, reward: 80, r: 20, color: '#ff5252', lives: 5 },
+  normal:   { name: '보병',   hp: 40,  speed: 55,  armor: 0, reward: 4,  r: 10, color: '#e57373', dmg: 1 },
+  fast:     { name: '돌격병', hp: 24,  speed: 100, armor: 0, reward: 3,  r: 8,  color: '#ffd54f', dmg: 1 },
+  tank:     { name: '중장갑', hp: 160, speed: 34,  armor: 4, reward: 10, r: 14, color: '#90a4ae', dmg: 3 },
+  swarm:    { name: '떼거리', hp: 12,  speed: 78,  armor: 0, reward: 1,  r: 6,  color: '#ba68c8', dmg: 1 },
+  splitter: { name: '분열체', hp: 80,  speed: 50,  armor: 0, reward: 5,  r: 12, color: '#81c784', dmg: 2, split: 3 },
+  regen:    { name: '재생체', hp: 90,  speed: 48,  armor: 1, reward: 6,  r: 11, color: '#4db6ac', dmg: 2, regen: 0.05 },
+  boss:     { name: '보스',   hp: 1,   speed: 26,  armor: 8, reward: 80, r: 20, color: '#ff5252', dmg: 5, siege: 1 },
 };
 
 // 웨이브 구성: [종류, 수, 간격(초), 시작 지연(초), (보스 체력)]
@@ -194,6 +208,8 @@ const WAVES = [
   /* 20 */ [['fast', 40, 0.2], ['tank', 28, 0.5, 1], ['regen', 24, 0.5, 1], ['boss', 2, 4, 1, 15000], ['boss', 1, 1, 3, 30000]],
 ];
 const hpMult = w => (1 + 0.15 * (w - 1)) * Math.pow(1.06, w - 1);
+// 난이도 체력 배율은 초반엔 약하게, 10웨이브에 최대치
+const diffHp = w => 1 + (D.hp - 1) * Math.min(1, (w + 2) / 12);
 const speedMult = w => 1 + 0.02 * (w - 1);
 const armorBonus = w => Math.floor((w - 1) / 5);
 const waveBonus = w => 20 + w * 4;
@@ -213,9 +229,10 @@ function buildSpawns(w) {
 
 // ---------- 상태 ----------
 let S;
-function newGame() {
+function newGame(diff = 'normal') {
+  D = DIFFS[diff];
   S = {
-    gold: START_GOLD, lives: START_LIVES, wave: 0, phase: 'build', // build | wave | over | win
+    diff, gold: D.start, lives: D.base, maxLives: D.base, wave: 0, phase: 'build', baseHit: 0, // menu | build | wave | over | win
     towers: [], enemies: [], shells: [], fx: [], texts: [],
     spawns: [], waveTime: 0, speed: 1, paused: false,
     placing: null, selected: null, hover: null, kills: 0, eid: 0,
@@ -224,6 +241,7 @@ function newGame() {
   refreshUI(true);
 }
 
+const inactive = () => S.phase === 'menu' || S.phase === 'over' || S.phase === 'win';
 const tileFree = (cx, cy) =>
   cx >= 0 && cy >= 0 && cx < COLS && cy < ROWS && !pathCells.has(cx + ',' + cy) && !S.towers.some(t => t.cx === cx && t.cy === cy);
 
@@ -267,12 +285,12 @@ function startWave() {
 
 function spawnEnemy(type, w, bossHp, d = 0) {
   const def = ENEMIES[type];
-  const hp = type === 'boss' ? bossHp : Math.round(def.hp * hpMult(w));
+  const hp = Math.round((type === 'boss' ? bossHp : def.hp * hpMult(w)) * diffHp(w));
   const e = {
     id: ++S.eid, type, def, hp, maxHp: hp, d,
     speed: def.speed * speedMult(w) * (0.95 + Math.random() * 0.1),
     armor: def.armor > 0 ? def.armor + armorBonus(w) : 0,
-    reward: def.reward, slow: 0, slowT: 0, hit: 0, x: 0, y: 0, alive: true,
+    reward: Math.max(1, Math.round(def.reward * D.gold)), slow: 0, slowT: 0, hit: 0, x: 0, y: 0, alive: true,
   };
   const p = posAt(d); e.x = p.x; e.y = p.y;
   S.enemies.push(e);
@@ -312,6 +330,13 @@ function findTarget(t, range) {
   return best;
 }
 
+function hitBase(n, e) {
+  S.lives = Math.max(0, S.lives - n);
+  S.baseHit = 0.4; flashRed = 0.35;
+  S.texts.push({ x: BASE.x - 8, y: BASE.y - 30, s: '-' + n, t: 0.9, c: '#ff5252' });
+  if (S.lives <= 0) gameOver();
+}
+
 // ---------- 업데이트 ----------
 function update(dt) {
   if (S.phase === 'wave') {
@@ -327,13 +352,15 @@ function update(dt) {
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slow = 0; }
     if (e.def.regen && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.def.regen * dt);
     e.hit = Math.max(0, e.hit - dt);
-    e.d += e.speed * (1 - e.slow) * dt;
+    e.d = Math.min(e.d + e.speed * (1 - e.slow) * dt, e.def.siege ? SIEGE_D : PATH_LEN);
     const p = posAt(e.d); e.x = p.x; e.y = p.y;
-    if (e.d >= PATH_LEN) {
-      e.alive = false;
-      S.lives -= e.def.lives || 1;
-      flashRed = 0.35;
-      if (S.lives <= 0) { S.lives = 0; gameOver(); return; }
+    if (e.d >= (e.def.siege ? SIEGE_D : BASE_D)) {
+      if (e.def.siege) {
+        // 보스는 기지에 붙어서 처치될 때까지 계속 공격
+        if (!e.atBase) { e.atBase = true; e.siegeT = 1; hitBase(e.def.dmg, e); banner('보스가 기지를 공격 중!'); }
+        else if ((e.siegeT -= dt) <= 0) { e.siegeT = 1; hitBase(e.def.siege, e); }
+      } else { e.alive = false; hitBase(e.def.dmg, e); }
+      if (S.phase === 'over') return;
     }
   }
 
@@ -379,13 +406,14 @@ function update(dt) {
   S.shells = S.shells.filter(s => !s.done);
   S.enemies = S.enemies.filter(e => e.alive);
 
+  S.baseHit = Math.max(0, S.baseHit - dt);
   for (const f of S.fx) { f.t -= dt; if (f.k === 'p') { f.x += f.vx * dt; f.y += f.vy * dt; } }
   S.fx = S.fx.filter(f => f.t > 0);
   for (const x of S.texts) { x.t -= dt; x.y -= 25 * dt; }
   S.texts = S.texts.filter(x => x.t > 0);
 
   if (S.phase === 'wave' && !S.spawns.length && !S.enemies.length) {
-    const bonus = waveBonus(S.wave);
+    const bonus = Math.round(waveBonus(S.wave) * D.gold);
     S.gold += bonus;
     if (S.wave >= MAX_WAVE) { S.phase = 'win'; victory(); }
     else { S.phase = 'build'; banner(`웨이브 ${S.wave} 클리어! +${bonus}G`); }
@@ -411,8 +439,6 @@ const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
   for (let y = 0; y <= ROWS; y++) { g.beginPath(); g.moveTo(0, y * TILE); g.lineTo(W, y * TILE); g.stroke(); }
   // 입구/출구 표시
   g.fillStyle = 'rgba(120,255,140,.35)'; g.fillRect(0, CORNERS[0][1] * TILE, 6, TILE);
-  const end = CORNERS[CORNERS.length - 1];
-  g.fillStyle = 'rgba(255,80,80,.5)'; g.fillRect(W - 6, end[1] * TILE, 6, TILE);
 })();
 
 function drawTower(t, alpha = 1) {
@@ -450,6 +476,8 @@ function render() {
   for (const t of S.towers) drawTower(t);
   if (sel) { ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 2; ctx.strokeRect(sel.x - 19, sel.y - 19, 38, 38); }
 
+  drawBase();
+
   for (const e of S.enemies) {
     const r = e.def.r;
     ctx.fillStyle = e.hit > 0 ? '#fff' : e.def.color;
@@ -482,7 +510,7 @@ function render() {
   }
 
   ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const x of S.texts) { ctx.globalAlpha = Math.min(1, x.t * 2); ctx.fillStyle = '#ffd54f'; ctx.fillText(x.s, x.x, x.y); }
+  for (const x of S.texts) { ctx.globalAlpha = Math.min(1, x.t * 2); ctx.fillStyle = x.c || '#ffd54f'; ctx.fillText(x.s, x.x, x.y); }
   ctx.globalAlpha = 1;
 
   // 건설 미리보기
@@ -501,10 +529,27 @@ function render() {
     ctx.fillStyle = '#fff'; ctx.font = 'bold 34px sans-serif'; ctx.fillText(bannerText, W / 2, H / 2);
     ctx.globalAlpha = 1;
   }
-  if (S.paused && S.phase !== 'over' && S.phase !== 'win') {
+  if (S.paused && !inactive()) {
     ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#fff'; ctx.font = 'bold 36px sans-serif'; ctx.fillText('일시정지', W / 2, H / 2);
   }
+}
+function drawBase() {
+  const shake = S.baseHit > 0 ? (Math.random() - 0.5) * 5 : 0;
+  const x = BASE.x + shake, y = BASE.y, f = S.lives / S.maxLives;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = S.baseHit > 0 ? '#ff8a80' : '#b0bec5';
+  ctx.fillRect(-17, -12, 34, 28);
+  for (let i = 0; i < 4; i++) ctx.fillRect(-17 + i * 10, -19, 6, 8);
+  ctx.fillStyle = '#37474f'; ctx.fillRect(-6, 3, 12, 13);
+  ctx.fillStyle = '#ffd54f'; ctx.fillRect(-1, -32, 2, 14); ctx.fillRect(1, -32, 9, 6);
+  ctx.restore();
+  const bw = 40, bx = Math.min(BASE.x - bw / 2, W - bw - 3), by = BASE.y - 44;
+  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+  ctx.fillStyle = f > .5 ? '#66bb6a' : f > .25 ? '#ffca28' : '#ef5350';
+  ctx.fillRect(bx, by, bw * f, 5);
+  ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+  ctx.fillStyle = '#fff'; ctx.fillText(`기지 ${S.lives}/${S.maxLives}`, W - 3, by - 2);
 }
 function rangeCircle(x, y, r, fill, stroke) {
   ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 1.5;
@@ -527,7 +572,7 @@ shopEl.addEventListener('click', e => {
   selectBuild(b.dataset.t);
 });
 function selectBuild(k) {
-  if (S.phase === 'over' || S.phase === 'win') return;
+  if (inactive()) return;
   S.placing = S.placing === k ? null : k;
   S.selected = null;
   refreshUI(true);
@@ -537,6 +582,7 @@ let lastSig = '';
 function refreshUI(force) {
   $('sWave').textContent = `${S.wave}/${MAX_WAVE}`;
   $('sLives').textContent = S.lives;
+  $('sLives').style.color = S.lives / S.maxLives > .5 ? '#fff' : S.lives / S.maxLives > .25 ? '#ffca28' : '#ef5350';
   $('sGold').textContent = S.gold;
   for (const b of shopEl.children) {
     b.disabled = S.gold < TOWERS[b.dataset.t].cost;
@@ -544,7 +590,7 @@ function refreshUI(force) {
   }
   const sb = $('startBtn');
   sb.disabled = S.phase !== 'build';
-  sb.textContent = S.phase === 'wave' ? `웨이브 ${S.wave} 진행 중…` : S.wave >= MAX_WAVE ? '완료' : `웨이브 ${S.wave + 1} 시작 (Space)`;
+  sb.textContent = S.phase === 'menu' ? '난이도를 선택하세요' : inactive() ? '게임 종료' : S.phase === 'wave' ? `웨이브 ${S.wave} 진행 중…` : S.wave >= MAX_WAVE ? '완료' : `웨이브 ${S.wave + 1} 시작 (Space)`;
   $('speedBtn').textContent = `속도 x${S.speed}`;
   $('pauseBtn').textContent = S.paused ? '계속' : '일시정지';
   $('pauseBtn').classList.toggle('on', S.paused);
@@ -582,7 +628,10 @@ function refreshUI(force) {
       <div style="color:#6f7a89;margin-top:6px">초록 땅을 클릭해 건설. Shift+클릭으로 연속 건설.</div>`;
   } else {
     infoEl.innerHTML = `<h3>안내</h3><div style="color:#c3cad5">
-      적이 길 끝(빨간 표시)에 닿으면 생명이 줄어듭니다. 보스는 5를 깎습니다.<br><br>
+      난이도: <b>${D.name}</b><br><br>
+      적이 오른쪽 아래 <b>기지</b>에 닿으면 기지 체력이 깎이고, 0이 되면 패배합니다.
+      보병·돌격병·떼거리 1, 분열체·재생체 2, 중장갑 3.<br>
+      <b>보스</b>는 도착하면 5를 깎고, 처치될 때까지 기지에 붙어 매초 1씩 계속 공격합니다.<br><br>
       타워를 클릭하면 업그레이드·판매·조준 변경을 할 수 있습니다.<br><br>
       5·10·15·20 웨이브에 보스가 나옵니다.</div>`;
   }
@@ -595,19 +644,25 @@ function refreshUI(force) {
     for (const [type, n] of WAVES[nw - 1]) counts[type] = (counts[type] || 0) + n;
     $('next').innerHTML = Object.entries(counts).map(([k, n]) =>
       `<span class="tag" style="border-left:3px solid ${ENEMIES[k].color}">${ENEMIES[k].name} ×${n}</span>`).join('') +
-      `<div style="color:#6f7a89;margin-top:4px">체력 배율 ×${hpMult(nw).toFixed(2)}${armorBonus(nw) ? ` · 장갑 +${armorBonus(nw)}` : ''} · 클리어 보너스 ${waveBonus(nw)}G</div>`;
+      `<div style="color:#6f7a89;margin-top:4px">체력 배율 ×${(hpMult(nw) * diffHp(nw)).toFixed(2)}${armorBonus(nw) ? ` · 장갑 +${armorBonus(nw)}` : ''} · 클리어 보너스 ${Math.round(waveBonus(nw) * D.gold)}G</div>`;
   } else $('next').innerHTML = '';
 }
 
-function showOverlay(html) { overlay.innerHTML = html; overlay.classList.add('show'); overlay.querySelector('button').onclick = newGame; }
+function showMenu(title, sub) {
+  overlay.innerHTML = `<h1>${title}</h1><p>${sub}</p><p style="margin-top:8px">난이도를 고르세요</p>
+    <div class="diffs">${Object.entries(DIFFS).map(([k, d]) =>
+      `<button data-d="${k}"><b>${d.name}</b><br><small>${d.desc}</small></button>`).join('')}</div>`;
+  overlay.classList.add('show');
+  for (const b of overlay.querySelectorAll('button')) b.onclick = () => newGame(b.dataset.d);
+}
 function hideOverlay() { overlay.classList.remove('show'); }
 function gameOver() {
   S.phase = 'over'; S.placing = null;
-  showOverlay(`<h1>패배</h1><p>웨이브 ${S.wave}에서 방어선이 무너졌습니다 · 처치 ${S.kills}</p><button>다시 하기</button>`);
+  showMenu('패배', `[${D.name}] 웨이브 ${S.wave}에서 기지가 무너졌습니다 · 처치 ${S.kills}`);
   refreshUI(true);
 }
 function victory() {
-  showOverlay(`<h1>승리!</h1><p>20웨이브를 모두 막아냈습니다 · 남은 생명 ${S.lives} · 처치 ${S.kills}</p><button>다시 하기</button>`);
+  showMenu('승리!', `[${D.name}] 20웨이브를 모두 막아냈습니다 · 남은 기지 체력 ${S.lives}/${S.maxLives} · 처치 ${S.kills}`);
 }
 
 function cellFromEvent(ev) {
@@ -618,7 +673,7 @@ function cellFromEvent(ev) {
 cv.addEventListener('mousemove', ev => { S.hover = cellFromEvent(ev); });
 cv.addEventListener('mouseleave', () => { S.hover = null; });
 cv.addEventListener('click', ev => {
-  if (S.phase === 'over' || S.phase === 'win') return;
+  if (inactive()) return;
   const { cx, cy } = cellFromEvent(ev);
   if (S.placing) {
     const t = placeTower(S.placing, cx, cy);
@@ -654,7 +709,7 @@ const STEP = 1 / 60;
 let last = performance.now(), acc = 0;
 function frame(now) {
   const real = Math.min(0.1, (now - last) / 1000); last = now;
-  if (!S.paused && S.phase !== 'over' && S.phase !== 'win') {
+  if (!S.paused && !inactive()) {
     acc += real * S.speed;
     while (acc >= STEP) { update(STEP); acc -= STEP; if (S.phase === 'over') break; }
   }
@@ -666,12 +721,14 @@ function frame(now) {
 }
 
 newGame();
+S.phase = 'menu';
+showMenu('디펜스 20', '20웨이브 동안 오른쪽 아래 기지를 지키세요. 5·10·15·20 웨이브에 보스가 옵니다.');
 requestAnimationFrame(frame);
 
 // 테스트·디버그용 훅
 window.__td = {
   get state() { return S; }, TOWERS, WAVES, pathCells, COLS, ROWS, TILE,
-  place: placeTower, upgrade: upgradeTower, startWave, tileFree,
+  place: placeTower, upgrade: upgradeTower, startWave, tileFree, newGame,
   sim(sec) { const n = Math.round(sec / STEP); for (let i = 0; i < n && S.phase !== 'over'; i++) update(STEP); },
 };
 })();
